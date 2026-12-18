@@ -1,0 +1,68 @@
+<title>Neon pianino</title>
+<meta name="claude:search" content="Katta pianino: 60 klavish, har klavishda harf yozilgan. Oq klavishlar harf bilan, qora klavishlar Shift bilan chalinadi, qizil nuqta o'rta Do. Virtual piano keyboard.">
+<style>
+/* slim bar on top, scrollable 5-octave keyboard fills the rest, labels on every key */
+:root{color-scheme:dark;--bg:#0b0a0c;--fg:#f1e9d8;--brass:#c9a35b;--felt:#c8202e;--ivory:#f0eeea;--shade:#d4d0c6;--ebony:#17151a;--chip:#c9c5ba}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:13px system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#hint{opacity:.7;font-size:12px;text-align:center}
+button{font:inherit;color:var(--fg);background:none;border:1px solid var(--brass);border-radius:8px;padding:8px 13px;cursor:pointer}
+button[aria-pressed=true]{background:var(--brass);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#note{min-width:4ch;text-align:center;font:600 22px Georgia,serif;color:var(--brass)}
+#wrap{flex:1;min-height:0;max-height:430px;overflow-x:auto;overflow-y:hidden;border-top:6px solid var(--felt)}
+#kb{position:relative;height:100%;min-width:max(100%,1584px);touch-action:pan-x}
+.k{position:absolute;top:0;box-sizing:border-box;border-radius:0 0 6px 6px}
+.w{height:100%;background:linear-gradient(var(--shade),var(--ivory) 10%);border:1px solid #8a867c}
+.b{height:62%;z-index:2;background:linear-gradient(90deg,#000,var(--ebony) 30%,#34303a);box-shadow:0 4px 6px #000a}
+.w.on{background:linear-gradient(var(--shade),#e3cf98)}
+.b.on{background:var(--brass)}
+.l{position:absolute;left:50%;transform:translateX(-50%);font:600 12px system-ui;pointer-events:none;border-radius:5px}
+.w .l{bottom:12px;background:var(--chip);color:#555;border:1px solid #9a968a;min-width:22px;text-align:center;padding:3px 0;box-shadow:0 2px #0003}
+.b .l{bottom:14px;color:#ddd;font-size:12px}
+.dot{position:absolute;left:50%;bottom:-2px;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:#d11;pointer-events:none}
+</style>
+<div id="top">
+ <span id="note">♪</span>
+ <button id="ped" aria-pressed="false">Pedal</button>
+ <span id="hint">Oq klavish: harfni bosing. Qora klavish: Shift + harf. Qizil nuqta: Do.</span>
+</div>
+<div id="wrap"><div id="kb"></div></div>
+<script>
+const $=i=>document.getElementById(i),kb=$('kb');
+const NM=['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','Lya','Lya♯','Si'],PC=[0,2,4,5,7,9,11];
+const WK='Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL KeyZ KeyX KeyC KeyV KeyB KeyN KeyM'.split(' ');
+const ch=c=>c[0]=='D'?c[5]:c[3].toLowerCase(),sh=c=>c[0]=='D'?')!@#$%^&*('[+c[5]]:c[3];
+const mid=i=>36+12*Math.floor(i/7)+PC[i%7],hasB=i=>[0,2,5,7,9].includes(PC[i%7])&&i<35;
+let ac,out,ped=false,held=new Map(),voices=new Map(),els={};
+function init(){if(!ac){ac=new AudioContext();out=ac.createDynamicsCompressor();out.connect(ac.destination)}ac.resume()}
+function on(m){init();kill(m,.05);const t=ac.currentTime,f=440*2**((m-69)/12),g=ac.createGain(),lp=ac.createBiquadFilter(),os=[];
+ lp.type='lowpass';lp.frequency.setValueAtTime(Math.min(12000,f*14),t);lp.frequency.exponentialRampToValueAtTime(Math.max(200,f*2.5),t+1.5);
+ [1,2,3,4,5,6].forEach(h=>{const o=ac.createOscillator(),v=ac.createGain();o.frequency.value=f*h*Math.sqrt(1+.0004*h*h);
+  v.gain.setValueAtTime(.22/h**1.6,t);v.gain.setTargetAtTime(.0001,t,1.5/h);o.connect(v);v.connect(g);o.start();os.push(o)});
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.006);g.connect(lp);lp.connect(out);
+ voices.set(m,{g,os});els[m]?.classList.add('on');$('note').textContent=NM[m%12]}
+function kill(m,r=.12){const v=voices.get(m);if(!v)return;voices.delete(m);const t=ac.currentTime;v.g.gain.setTargetAtTime(0,t,r);v.os.forEach(o=>o.stop(t+r*7))}
+function off(m){if([...held.values()].includes(m))return;els[m]?.classList.remove('on');if(!ped)kill(m)}
+function set(id,m){const p=held.get(id);if(p===m)return;held.delete(id);if(p!=null)off(p);if(m!=null){held.set(id,m);on(m)}}
+const ww=100/36;
+function lab(cls,t){const s=document.createElement('span');s.className='l';s.textContent=t;return s}
+WK.forEach((c,i)=>{const e=document.createElement('div');e.className='k w';e.dataset.m=mid(i);e.style.left=i*ww+'%';e.style.width=ww+'%';
+ e.append(lab('',ch(c)));if(i==14){const d=document.createElement('i');d.className='dot';e.append(d)}kb.append(e);els[mid(i)]=e});
+WK.forEach((c,i)=>{if(!hasB(i))return;const e=document.createElement('div');e.className='k b';e.dataset.m=mid(i)+1;
+ e.style.left=((i+1)*ww-ww*.3)+'%';e.style.width=ww*.6+'%';e.append(lab('',sh(c)));kb.append(e);els[mid(i)+1]=e});
+function at(e){const k=document.elementFromPoint(e.clientX,e.clientY)?.closest('.k');return k?+k.dataset.m:null}
+kb.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse')e.preventDefault();set(e.pointerId,at(e))});
+kb.addEventListener('pointermove',e=>{if(e.pointerType=='mouse'&&e.buttons)set(e.pointerId,at(e))});
+['pointerup','pointercancel','pointerleave'].forEach(t=>kb.addEventListener(t,e=>set(e.pointerId,null)));
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const i=WK.indexOf(e.code);if(i<0)return;e.preventDefault();
+ set(e.code,mid(i)+(e.shiftKey&&hasB(i)?1:0))});
+addEventListener('keyup',e=>set(e.code,null));
+function clear(){held.clear();[...voices.keys()].forEach(m=>kill(m));for(const k in els)els[k].classList.remove('on')}
+addEventListener('blur',clear);
+$('ped').onclick=e=>{ped=!ped;e.currentTarget.setAttribute('aria-pressed',ped);e.currentTarget.blur();
+ if(!ped)[...voices.keys()].forEach(m=>{if(![...held.values()].includes(m))kill(m)})};
+const wrap=$('wrap');wrap.scrollLeft=(14*ww/100)*kb.scrollWidth-wrap.clientWidth*.3;
+addEventListener('load',()=>{wrap.scrollLeft=(14*ww/100)*kb.scrollWidth-wrap.clientWidth*.3});
+</script>
